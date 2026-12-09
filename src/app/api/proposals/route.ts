@@ -1,9 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
-import { PrismaClient } from "@prisma/client";
+import { PrismaClient } from "@/generated/prisma/client";
+import { PrismaBetterSqlite3 } from "@prisma/adapter-better-sqlite3";
 import { calculateProposal } from "@/lib/engines/proposalCalculator";
 import { v4 as uuidv4 } from "uuid";
 
-const prisma = new PrismaClient();
+const adapter = new PrismaBetterSqlite3({ url: "file:./solar-crm.db" });
+const prisma = new PrismaClient({ adapter });
 
 /**
  * POST /api/proposals/generate
@@ -80,7 +82,7 @@ export async function POST(request: NextRequest) {
         annualCo2Offset: proposal.annualCo2OffsetMetricTons,
         netMeteredProduction: proposal.netMeteredProductionKwh,
 
-        utilityRateEscalation: proposal.assumptions.utilityRateEscalation,
+        utilityRateEscalation: proposal.assumptions.rateEscalationPercent,
         productionDegradation: proposal.assumptions.productionDegradationPercent,
         assumptions: JSON.stringify(proposal.assumptions),
 

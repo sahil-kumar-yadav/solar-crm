@@ -3,7 +3,8 @@
  * Deterministic solar financial projections using stored localized data
  */
 
-import { PrismaClient } from "@prisma/client";
+import { PrismaClient } from "@/generated/prisma/client";
+import { PrismaBetterSqlite3 } from "@prisma/adapter-better-sqlite3";
 
 export interface ProposalCalculationInput {
   monthlyElectricBillDollars: number;
@@ -68,7 +69,8 @@ export interface ProposalOutput {
   incentiveExpirations: string[];
 }
 
-const prisma = new PrismaClient();
+const adapter = new PrismaBetterSqlite3({ url: "file:./solar-crm.db" });
+const prisma = new PrismaClient({ adapter });
 
 /**
  * Main proposal calculation engine

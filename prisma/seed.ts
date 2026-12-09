@@ -1,6 +1,8 @@
-import { PrismaClient } from "@prisma/client";
+import { PrismaClient } from "../src/generated/prisma/client";
+import { PrismaBetterSqlite3 } from "@prisma/adapter-better-sqlite3";
 
-const prisma = new PrismaClient();
+const adapter = new PrismaBetterSqlite3({ url: "file:./solar-crm.db" });
+const prisma = new PrismaClient({ adapter });
 
 async function main() {
   console.log("🌱 Seeding SolarOS CRM database...");

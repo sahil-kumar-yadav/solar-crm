@@ -1,434 +1,363 @@
 "use client";
 
-import { useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
+
+type Lead = {
+  id: string;
+  name: string;
+  email: string;
+  phone: string;
+  score: "hot" | "warm" | "cold";
+  status: string;
+  monthlyBill: number;
+  territory: string | null;
+  nextAction: string | null;
+  createdAt: string;
+};
+
+type Overview = {
+  counts: Record<string, number>;
+  leads: Lead[];
+  proposals: Array<{
+    id: string;
+    proposalNumber: string;
+    systemSizeKw: number;
+    cashPrice: number;
+    status: string;
+    lead: { name: string };
+  }>;
+  activities: Array<{
+    id: string;
+    type: string;
+    notes: string | null;
+    createdAt: string;
+    lead: { name: string };
+  }>;
+  utilities: Array<Record<string, unknown>>;
+  territories: Array<Record<string, unknown>>;
+  financing: Array<Record<string, unknown>>;
+  incentives: Array<Record<string, unknown>>;
+  ahjs: Array<Record<string, unknown>>;
+};
+
+const initialForm = {
+  firstName: "",
+  lastName: "",
+  email: "",
+  phone: "",
+  address: "",
+  zipCode: "",
+  state: "",
+  monthlyElectricBill: "",
+  propertyType: "residential",
+  homeOwner: true,
+  financing: "unknown",
+  roofType: "asphalt",
+  creditRange: "",
+  utilityId: "",
+  notes: "",
+};
+
+const navItems = [
+  ["Overview", "overview"],
+  ["Leads", "leads"],
+  ["Proposals", "proposals"],
+  ["Activities", "activities"],
+  ["Data tables", "data"],
+] as const;
+
+function formatMoney(value: number) {
+  return new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency: "USD",
+    maximumFractionDigits: 0,
+  }).format(value);
+}
+
+function formatDate(value: string) {
+  return new Intl.DateTimeFormat("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  }).format(new Date(value));
+}
 
 export default function Home() {
-  const [formData, setFormData] = useState({
-    firstName: "",
-    lastName: "",
-    email: "",
-    phone: "",
-    address: "",
-    zipCode: "",
-    state: "",
-    monthlyElectricBill: "",
-    propertyType: "residential",
-    homeOwner: true,
-    financing: "unknown",
-    roofType: "asphalt",
-    creditRange: "",
-    utilityId: "",
-    notes: "",
-  });
-
-  const [loading, setLoading] = useState(false);
-  const [result, setResult] = useState<any>(null);
+  const [activeView, setActiveView] = useState("overview");
+  const [overview, setOverview] = useState<Overview | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [showLeadForm, setShowLeadForm] = useState(false);
+  const [formData, setFormData] = useState(initialForm);
   const [error, setError] = useState("");
 
-  const handleChange = (
-    e: React.ChangeEvent<
-      HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
-    >
-  ) => {
-    const { name, value, type } = e.target;
-    setFormData((prev) => ({
-      ...prev,
-      [name]:
-        type === "checkbox" ? (e.target as HTMLInputElement).checked : value,
-    }));
-  };
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  async function loadOverview() {
     setLoading(true);
-    setError("");
+    try {
+      const response = await fetch("/api/admin/overview");
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Failed to load admin data");
+      setOverview(data);
+    } catch (loadError) {
+      setError(loadError instanceof Error ? loadError.message : "Failed to load admin data");
+    } finally {
+      setLoading(false);
+    }
+  }
 
+  useEffect(() => {
+    loadOverview();
+  }, []);
+
+  function handleChange(
+    event: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>,
+  ) {
+    const target = event.target;
+    setFormData((current) => ({
+      ...current,
+      [target.name]:
+        target instanceof HTMLInputElement && target.type === "checkbox"
+          ? target.checked
+          : target.value,
+    }));
+  }
+
+  async function createLead(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSaving(true);
+    setError("");
     try {
       const response = await fetch("/api/leads", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(formData),
+        body: JSON.stringify({
+          ...formData,
+          monthlyElectricBill: Number(formData.monthlyElectricBill),
+        }),
       });
-
       const data = await response.json();
-
-      if (!response.ok) {
-        setError(data.error || "Failed to create lead");
-        return;
-      }
-
-      setResult(data.lead);
-      setFormData({
-        firstName: "",
-        lastName: "",
-        email: "",
-        phone: "",
-        address: "",
-        zipCode: "",
-        state: "",
-        monthlyElectricBill: "",
-        propertyType: "residential",
-        homeOwner: true,
-        financing: "unknown",
-        roofType: "asphalt",
-        creditRange: "",
-        utilityId: "",
-        notes: "",
-      });
-    } catch (err) {
-      setError("Network error");
-      console.error(err);
+      if (!response.ok) throw new Error(data.error || "Failed to create lead");
+      setFormData(initialForm);
+      setShowLeadForm(false);
+      await loadOverview();
+      setActiveView("leads");
+    } catch (submitError) {
+      setError(submitError instanceof Error ? submitError.message : "Failed to create lead");
     } finally {
-      setLoading(false);
+      setSaving(false);
     }
-  };
+  }
+
+  if (loading && !overview) {
+    return <div className="loading-state">Loading admin workspace...</div>;
+  }
+
+  const counts = overview?.counts ?? {};
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-amber-50 to-blue-50 py-12 px-4">
-      <div className="max-w-4xl mx-auto">
-        {/* Header */}
-        <div className="mb-8">
-          <h1 className="text-4xl font-bold text-gray-900 mb-2">
-            ☀️ SolarOS CRM Core Engine
-          </h1>
-          <p className="text-lg text-gray-600">
-            Deterministic lead qualification and solar proposal generation
-          </p>
+    <div className="app-shell">
+      <aside className="sidebar">
+        <div className="brand">
+          <div className="brand-mark">S</div>
+          <div>
+            <strong>SolarCRM</strong>
+            <span>Admin workspace</span>
+          </div>
         </div>
-
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-          {/* Lead Entry Form */}
-          <div className="lg:col-span-2">
-            <form
-              onSubmit={handleSubmit}
-              className="bg-white rounded-lg shadow-lg p-8"
+        <nav className="nav-list" aria-label="Admin navigation">
+          {navItems.map(([label, id]) => (
+            <button
+              key={id}
+              className={activeView === id ? "nav-item active" : "nav-item"}
+              onClick={() => setActiveView(id)}
+              type="button"
             >
-              <h2 className="text-2xl font-bold text-gray-900 mb-6">
-                New Lead Entry
-              </h2>
-
-              {error && (
-                <div className="mb-4 p-4 bg-red-50 border border-red-200 rounded text-red-700">
-                  {error}
-                </div>
-              )}
-
-              {/* Personal Information */}
-              <fieldset className="mb-8">
-                <legend className="text-lg font-semibold text-gray-700 mb-4">
-                  Personal Information
-                </legend>
-                <div className="grid grid-cols-2 gap-4">
-                  <input
-                    type="text"
-                    name="firstName"
-                    placeholder="First Name"
-                    value={formData.firstName}
-                    onChange={handleChange}
-                    required
-                    className="px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500"
-                  />
-                  <input
-                    type="text"
-                    name="lastName"
-                    placeholder="Last Name"
-                    value={formData.lastName}
-                    onChange={handleChange}
-                    required
-                    className="px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500"
-                  />
-                </div>
-                <div className="grid grid-cols-2 gap-4 mt-4">
-                  <input
-                    type="email"
-                    name="email"
-                    placeholder="Email"
-                    value={formData.email}
-                    onChange={handleChange}
-                    required
-                    className="px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500"
-                  />
-                  <input
-                    type="tel"
-                    name="phone"
-                    placeholder="Phone"
-                    value={formData.phone}
-                    onChange={handleChange}
-                    required
-                    className="px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500"
-                  />
-                </div>
-              </fieldset>
-
-              {/* Property Information */}
-              <fieldset className="mb-8">
-                <legend className="text-lg font-semibold text-gray-700 mb-4">
-                  Property Information
-                </legend>
-                <input
-                  type="text"
-                  name="address"
-                  placeholder="Address"
-                  value={formData.address}
-                  onChange={handleChange}
-                  required
-                  className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500 mb-4"
-                />
-                <div className="grid grid-cols-2 gap-4">
-                  <input
-                    type="text"
-                    name="zipCode"
-                    placeholder="ZIP Code"
-                    value={formData.zipCode}
-                    onChange={handleChange}
-                    required
-                    className="px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500"
-                  />
-                  <select
-                    name="state"
-                    value={formData.state}
-                    onChange={handleChange}
-                    required
-                    className="px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500"
-                  >
-                    <option value="">Select State</option>
-                    <option value="CA">California</option>
-                    <option value="TX">Texas</option>
-                    <option value="FL">Florida</option>
-                    <option value="NY">New York</option>
-                  </select>
-                </div>
-                <div className="grid grid-cols-2 gap-4 mt-4">
-                  <select
-                    name="propertyType"
-                    value={formData.propertyType}
-                    onChange={handleChange}
-                    className="px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500"
-                  >
-                    <option value="residential">Residential</option>
-                    <option value="commercial">Commercial</option>
-                    <option value="non-profit">Non-profit</option>
-                  </select>
-                  <select
-                    name="roofType"
-                    value={formData.roofType}
-                    onChange={handleChange}
-                    className="px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500"
-                  >
-                    <option value="asphalt">Asphalt</option>
-                    <option value="metal">Metal</option>
-                    <option value="tile">Tile</option>
-                    <option value="flat">Flat</option>
-                  </select>
-                </div>
-                <label className="flex items-center mt-4">
-                  <input
-                    type="checkbox"
-                    name="homeOwner"
-                    checked={formData.homeOwner}
-                    onChange={handleChange}
-                    className="rounded border-gray-300"
-                  />
-                  <span className="ml-2 text-gray-700">Home Owner</span>
-                </label>
-              </fieldset>
-
-              {/* Financial Information */}
-              <fieldset className="mb-8">
-                <legend className="text-lg font-semibold text-gray-700 mb-4">
-                  Financial Information
-                </legend>
-                <input
-                  type="number"
-                  name="monthlyElectricBill"
-                  placeholder="Monthly Electric Bill ($)"
-                  value={formData.monthlyElectricBill}
-                  onChange={handleChange}
-                  required
-                  className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500 mb-4"
-                />
-                <div className="grid grid-cols-2 gap-4">
-                  <select
-                    name="financing"
-                    value={formData.financing}
-                    onChange={handleChange}
-                    className="px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500"
-                  >
-                    <option value="unknown">Financing Unknown</option>
-                    <option value="cash">Cash</option>
-                    <option value="loan">Loan</option>
-                    <option value="lease">Lease</option>
-                  </select>
-                  <select
-                    name="creditRange"
-                    value={formData.creditRange}
-                    onChange={handleChange}
-                    className="px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500"
-                  >
-                    <option value="">Credit Range</option>
-                    <option value="excellent">Excellent</option>
-                    <option value="good">Good</option>
-                    <option value="fair">Fair</option>
-                    <option value="poor">Poor</option>
-                  </select>
-                </div>
-              </fieldset>
-
-              {/* Utility and Notes */}
-              <fieldset className="mb-8">
-                <legend className="text-lg font-semibold text-gray-700 mb-4">
-                  Additional Information
-                </legend>
-                <select
-                  name="utilityId"
-                  value={formData.utilityId}
-                  onChange={handleChange}
-                  required
-                  className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500 mb-4"
-                >
-                  <option value="">Select Utility Provider</option>
-                  <option value="demo-pge">Pacific Gas & Electric (CA)</option>
-                  <option value="demo-sce">Southern California Edison</option>
-                  <option value="demo-ercot">ERCOT (TX)</option>
-                </select>
-                <textarea
-                  name="notes"
-                  placeholder="Additional Notes"
-                  value={formData.notes}
-                  onChange={handleChange}
-                  rows={3}
-                  className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500"
-                />
-              </fieldset>
-
-              <button
-                type="submit"
-                disabled={loading}
-                className="w-full bg-gradient-to-r from-amber-500 to-orange-500 text-white font-bold py-3 rounded-lg hover:opacity-90 disabled:opacity-50 transition"
-              >
-                {loading ? "Creating Lead..." : "Create Lead"}
-              </button>
-            </form>
-          </div>
-
-          {/* Results Panel */}
-          <div className="lg:col-span-1">
-            {result ? (
-              <div className="bg-white rounded-lg shadow-lg p-8">
-                <h3 className="text-xl font-bold text-gray-900 mb-4">
-                  Lead Created! ✓
-                </h3>
-
-                <div className="space-y-4">
-                  <div>
-                    <p className="text-sm text-gray-600">Name</p>
-                    <p className="text-lg font-semibold text-gray-900">
-                      {result.name}
-                    </p>
-                  </div>
-
-                  <div>
-                    <p className="text-sm text-gray-600">Lead Score</p>
-                    <p className="text-2xl font-bold">
-                      <span
-                        className={
-                          result.score === "hot"
-                            ? "text-red-600"
-                            : result.score === "warm"
-                              ? "text-orange-600"
-                              : "text-blue-600"
-                        }
-                      >
-                        {result.score.toUpperCase()}
-                      </span>
-                    </p>
-                  </div>
-
-                  <div>
-                    <p className="text-sm text-gray-600">Next Action</p>
-                    <p className="text-gray-900 font-medium">
-                      {result.nextAction
-                        .replace(/_/g, " ")
-                        .toUpperCase()}
-                    </p>
-                  </div>
-
-                  <div>
-                    <p className="text-sm text-gray-600">Reason</p>
-                    <p className="text-sm text-gray-700">
-                      {result.scoring.reason}
-                    </p>
-                  </div>
-
-                  {result.scoring.objections.length > 0 && (
-                    <div>
-                      <p className="text-sm text-gray-600 font-semibold">
-                        Objections Found
-                      </p>
-                      <div className="space-y-2 mt-2">
-                        {result.scoring.objections.map(
-                          (objection: string) => (
-                            <div
-                              key={objection}
-                              className="text-sm bg-amber-50 border border-amber-200 rounded p-2"
-                            >
-                              <p className="font-semibold text-amber-900">
-                                {objection.replace(/_/g, " ")}
-                              </p>
-                              <p className="text-amber-700 text-xs mt-1">
-                                {
-                                  result.scoring.rebuttals[objection]
-                                }
-                              </p>
-                            </div>
-                          )
-                        )}
-                      </div>
-                    </div>
-                  )}
-
-                  <div>
-                    <p className="text-sm text-gray-600">Territory</p>
-                    <p className="text-gray-900">
-                      {result.territory || "Unassigned"}
-                    </p>
-                  </div>
-
-                  <div className="pt-4 border-t">
-                    <button
-                      onClick={() => setResult(null)}
-                      className="w-full bg-gray-200 text-gray-900 font-semibold py-2 rounded hover:bg-gray-300 transition"
-                    >
-                      Create Another Lead
-                    </button>
-                  </div>
-                </div>
-              </div>
-            ) : (
-              <div className="bg-blue-50 border-2 border-blue-200 rounded-lg p-8 text-center">
-                <p className="text-sm text-blue-700">
-                  💡 Fill out the form to generate a lead with automatic scoring
-                </p>
-              </div>
-            )}
+              {label}
+            </button>
+          ))}
+        </nav>
+        <div className="admin-profile">
+          <div className="avatar">A</div>
+          <div>
+            <strong>Administrator</strong>
+            <span>Full access</span>
           </div>
         </div>
-      </div>
+      </aside>
+
+      <main className="main-content">
+        <header className="topbar">
+          <div>
+            <p className="eyebrow">Workspace</p>
+            <h1>{navItems.find((item) => item[1] === activeView)?.[0]}</h1>
+          </div>
+          <button className="primary-button" type="button" onClick={() => setShowLeadForm(true)}>
+            Add lead
+          </button>
+        </header>
+
+        {error && (
+          <div className="error-banner" role="alert">
+            {error}
+            <button type="button" onClick={() => setError("")}>Dismiss</button>
+          </div>
+        )}
+
+        {activeView === "overview" && (
+          <>
+            <section className="stats-grid" aria-label="CRM summary">
+              <article className="stat-card"><span>Total leads</span><strong>{counts.leads ?? 0}</strong></article>
+              <article className="stat-card"><span>Hot leads</span><strong>{counts.hotLeads ?? 0}</strong></article>
+              <article className="stat-card"><span>Proposals</span><strong>{counts.proposals ?? 0}</strong></article>
+              <article className="stat-card"><span>Activities</span><strong>{counts.activities ?? 0}</strong></article>
+            </section>
+            <section className="panel">
+              <div className="panel-header">
+                <div><p className="eyebrow">Pipeline</p><h2>Recent leads</h2></div>
+                <button className="text-button" type="button" onClick={() => setActiveView("leads")}>View all</button>
+              </div>
+              <LeadTable leads={overview?.leads.slice(0, 8) ?? []} />
+            </section>
+          </>
+        )}
+
+        {activeView === "leads" && (
+          <section className="panel">
+            <div className="panel-header">
+              <div><p className="eyebrow">CRM</p><h2>All leads</h2></div>
+              <span className="count-badge">{overview?.leads.length ?? 0} records</span>
+            </div>
+            <LeadTable leads={overview?.leads ?? []} />
+          </section>
+        )}
+
+        {activeView === "proposals" && (
+          <section className="panel">
+            <div className="panel-header"><div><p className="eyebrow">Sales</p><h2>Proposals</h2></div></div>
+            <div className="table-wrap">
+              <table>
+                <thead><tr><th>Proposal</th><th>Lead</th><th>System</th><th>Cash price</th><th>Status</th></tr></thead>
+                <tbody>
+                  {overview?.proposals.map((proposal) => (
+                    <tr key={proposal.id}>
+                      <td className="strong-cell">{proposal.proposalNumber}</td>
+                      <td>{proposal.lead.name}</td>
+                      <td>{proposal.systemSizeKw} kW</td>
+                      <td>{formatMoney(proposal.cashPrice)}</td>
+                      <td><span className="status-neutral">{proposal.status}</span></td>
+                    </tr>
+                  ))}
+                  {!overview?.proposals.length && <tr><td colSpan={5} className="empty-cell">No proposals created yet.</td></tr>}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        )}
+
+        {activeView === "activities" && (
+          <section className="panel">
+            <div className="panel-header"><div><p className="eyebrow">Timeline</p><h2>Recent activity</h2></div></div>
+            <div className="activity-list">
+              {overview?.activities.map((activity) => (
+                <article key={activity.id} className="activity-item">
+                  <div className="activity-dot" />
+                  <div><strong>{activity.lead.name}</strong><p>{activity.notes || activity.type}</p></div>
+                  <time>{formatDate(activity.createdAt)}</time>
+                </article>
+              ))}
+              {!overview?.activities.length && <div className="empty-state">No activity recorded.</div>}
+            </div>
+          </section>
+        )}
+
+        {activeView === "data" && (
+          <DataTables overview={overview} />
+        )}
+      </main>
+
+      {showLeadForm && (
+        <div className="modal-backdrop" role="presentation" onMouseDown={() => setShowLeadForm(false)}>
+          <section className="lead-modal" role="dialog" aria-modal="true" aria-labelledby="lead-title" onMouseDown={(event) => event.stopPropagation()}>
+            <div className="panel-header">
+              <div><p className="eyebrow">New record</p><h2 id="lead-title">Add lead</h2></div>
+              <button className="icon-button" type="button" onClick={() => setShowLeadForm(false)} aria-label="Close">×</button>
+            </div>
+            <form className="lead-form" onSubmit={createLead}>
+              <div className="form-grid">
+                <label>First name<input name="firstName" value={formData.firstName} onChange={handleChange} required /></label>
+                <label>Last name<input name="lastName" value={formData.lastName} onChange={handleChange} required /></label>
+                <label>Email<input type="email" name="email" value={formData.email} onChange={handleChange} required /></label>
+                <label>Phone<input name="phone" value={formData.phone} onChange={handleChange} required /></label>
+                <label className="span-two">Address<input name="address" value={formData.address} onChange={handleChange} required /></label>
+                <label>ZIP code<input name="zipCode" value={formData.zipCode} onChange={handleChange} required /></label>
+                <label>State<select name="state" value={formData.state} onChange={handleChange} required><option value="">Select state</option><option>CA</option><option>TX</option><option>FL</option><option>NY</option></select></label>
+                <label>Monthly bill ($)<input type="number" name="monthlyElectricBill" value={formData.monthlyElectricBill} onChange={handleChange} required /></label>
+                <label>Utility<select name="utilityId" value={formData.utilityId} onChange={handleChange} required><option value="">Select utility</option>{overview?.utilities.map((utility) => <option key={String(utility.id)} value={String(utility.id)}>{String(utility.name)}</option>)}</select></label>
+                <label>Property type<select name="propertyType" value={formData.propertyType} onChange={handleChange}><option value="residential">Residential</option><option value="commercial">Commercial</option><option value="non-profit">Non-profit</option></select></label>
+                <label>Roof type<select name="roofType" value={formData.roofType} onChange={handleChange}><option value="asphalt">Asphalt</option><option value="metal">Metal</option><option value="tile">Tile</option><option value="flat">Flat</option></select></label>
+                <label>Financing<select name="financing" value={formData.financing} onChange={handleChange}><option value="unknown">Unknown</option><option value="cash">Cash</option><option value="loan">Loan</option><option value="lease">Lease</option></select></label>
+                <label>Credit range<select name="creditRange" value={formData.creditRange} onChange={handleChange}><option value="">Not specified</option><option value="excellent">Excellent</option><option value="good">Good</option><option value="fair">Fair</option><option value="poor">Poor</option></select></label>
+                <label className="checkbox-label"><input type="checkbox" name="homeOwner" checked={formData.homeOwner} onChange={handleChange} /> Homeowner</label>
+                <label className="span-two">Notes<textarea name="notes" value={formData.notes} onChange={handleChange} rows={3} /></label>
+              </div>
+              <div className="form-actions">
+                <button className="secondary-button" type="button" onClick={() => setShowLeadForm(false)}>Cancel</button>
+                <button className="primary-button" type="submit" disabled={saving}>{saving ? "Saving..." : "Create lead"}</button>
+              </div>
+            </form>
+          </section>
+        </div>
+      )}
     </div>
   );
 }
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
+
+function LeadTable({ leads }: { leads: Lead[] }) {
+  return (
+    <div className="table-wrap">
+      <table>
+        <thead><tr><th>Lead</th><th>Contact</th><th>Score</th><th>Status</th><th>Monthly bill</th><th>Territory</th><th>Created</th></tr></thead>
+        <tbody>
+          {leads.map((lead) => (
+            <tr key={lead.id}>
+              <td><div className="lead-name"><span>{lead.name.split(" ").map((part) => part[0]).join("").slice(0, 2)}</span><strong>{lead.name}</strong></div></td>
+              <td><div className="contact-cell"><span>{lead.email}</span><small>{lead.phone}</small></div></td>
+              <td><span className={`score-badge ${lead.score}`}>{lead.score}</span></td>
+              <td><span className="status-neutral">{lead.status}</span></td>
+              <td>{formatMoney(lead.monthlyBill)}</td>
+              <td>{lead.territory || "Unassigned"}</td>
+              <td>{formatDate(lead.createdAt)}</td>
+            </tr>
+          ))}
+          {!leads.length && <tr><td colSpan={7} className="empty-cell">No leads found.</td></tr>}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function DataTables({ overview }: { overview: Overview | null }) {
+  const tables = [
+    ["Utilities", overview?.utilities ?? [], ["name", "state", "zipCode", "baseRatePerKwh", "netMeteringAvailable"]],
+    ["Territories", overview?.territories ?? [], ["name", "state", "zipCodes", "salesRepId"]],
+    ["Financing", overview?.financing ?? [], ["lenderName", "programName", "state", "interestRate", "loanTermYears"]],
+    ["Incentives", overview?.incentives ?? [], ["name", "type", "state", "incentiveAmount", "isPercentage"]],
+    ["AHJs", overview?.ahjs ?? [], ["countyName", "state", "city", "avgPermitDays", "permitCostBaseline"]],
+  ] as const;
+
+  return (
+    <div className="data-grid">
+      {tables.map(([title, rows, columns]) => (
+        <section className="panel" key={title}>
+          <div className="panel-header"><div><p className="eyebrow">Reference data</p><h2>{title}</h2></div><span className="count-badge">{rows.length}</span></div>
+          <div className="table-wrap">
+            <table>
+              <thead><tr>{columns.map((column) => <th key={column}>{column.replace(/([A-Z])/g, " $1")}</th>)}</tr></thead>
+              <tbody>{rows.map((row, index) => <tr key={String(row.id ?? index)}>{columns.map((column) => <td key={column}>{String(row[column] ?? "-")}</td>)}</tr>)}</tbody>
+            </table>
+          </div>
+        </section>
+      ))}
     </div>
   );
 }

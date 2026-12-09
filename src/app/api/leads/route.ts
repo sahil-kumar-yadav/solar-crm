@@ -1,12 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
-import { PrismaClient } from "@prisma/client";
+import { PrismaClient } from "@/generated/prisma/client";
+import { PrismaBetterSqlite3 } from "@prisma/adapter-better-sqlite3";
 import {
   scoreLeadByRules,
   LeadScoringInput,
   getRebuttals,
 } from "@/lib/engines/leadScoringEngine";
 
-const prisma = new PrismaClient();
+const adapter = new PrismaBetterSqlite3({ url: "file:./solar-crm.db" });
+const prisma = new PrismaClient({ adapter });
 
 /**
  * POST /api/leads/create
