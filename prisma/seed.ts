@@ -98,6 +98,47 @@ async function main() {
     },
   });
 
+  await prisma.product.createMany({
+    data: [
+      {
+        name: "Monocrystalline Solar Panel",
+        sku: "SOL-PANEL-450",
+        category: "Solar panels",
+        description: "450W high-efficiency monocrystalline panel",
+        price: 249,
+        stock: 120,
+        unit: "panel",
+      },
+      {
+        name: "Home Battery Storage",
+        sku: "SOL-BATT-10",
+        category: "Battery storage",
+        description: "10 kWh modular lithium battery system",
+        price: 5890,
+        stock: 18,
+        unit: "system",
+      },
+      {
+        name: "Hybrid Solar Inverter",
+        sku: "SOL-INV-H8",
+        category: "Inverters",
+        description: "8 kW hybrid inverter with monitoring",
+        price: 2190,
+        stock: 32,
+        unit: "unit",
+      },
+      {
+        name: "EV Home Charger",
+        sku: "SOL-EV-40",
+        category: "EV charging",
+        description: "40A Wi-Fi enabled Level 2 EV charger",
+        price: 690,
+        stock: 44,
+        unit: "unit",
+      },
+    ],
+  });
+
   console.log("✅ Database seeded!");
 }
 

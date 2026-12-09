@@ -38,6 +38,29 @@ type Overview = {
   financing: Array<Record<string, unknown>>;
   incentives: Array<Record<string, unknown>>;
   ahjs: Array<Record<string, unknown>>;
+  products: Array<{
+    id: string;
+    name: string;
+    sku: string;
+    category: string;
+    description: string;
+    price: number;
+    stock: number;
+    unit: string;
+    active: boolean;
+  }>;
+  orders: Array<{
+    id: string;
+    orderNumber: string;
+    quantity: number;
+    unitPrice: number;
+    totalAmount: number;
+    customerName: string;
+    customerEmail: string;
+    status: string;
+    createdAt: string;
+    product: { name: string; sku: string; category: string };
+  }>;
 };
 
 const initialForm = {
@@ -58,10 +81,23 @@ const initialForm = {
   notes: "",
 };
 
+const initialOrder = {
+  productId: "",
+  quantity: "1",
+  customerName: "",
+  customerEmail: "",
+  customerPhone: "",
+  shippingAddress: "",
+  state: "",
+  zipCode: "",
+  notes: "",
+};
+
 const navItems = [
   ["Overview", "overview"],
   ["Leads", "leads"],
   ["Proposals", "proposals"],
+  ["Sell", "sell"],
   ["Activities", "activities"],
   ["Data tables", "data"],
 ] as const;
@@ -88,7 +124,9 @@ export default function Home() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [showLeadForm, setShowLeadForm] = useState(false);
+  const [showOrderForm, setShowOrderForm] = useState(false);
   const [formData, setFormData] = useState(initialForm);
+  const [orderData, setOrderData] = useState(initialOrder);
   const [error, setError] = useState("");
 
   async function loadOverview() {
@@ -148,6 +186,40 @@ export default function Home() {
     }
   }
 
+  function openOrder(productId?: string) {
+      setOrderData((current) => ({
+        ...current,
+        productId: productId || current.productId,
+      }));
+      setShowOrderForm(true);
+  }
+
+  async function createOrder(event: FormEvent<HTMLFormElement>) {
+      event.preventDefault();
+      setSaving(true);
+      setError("");
+      try {
+        const response = await fetch("/api/orders", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            ...orderData,
+            quantity: Number(orderData.quantity),
+          }),
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || "Failed to create order");
+        setOrderData(initialOrder);
+        setShowOrderForm(false);
+        await loadOverview();
+        setActiveView("sell");
+      } catch (submitError) {
+        setError(submitError instanceof Error ? submitError.message : "Failed to create order");
+      } finally {
+        setSaving(false);
+      }
+  }
+
   if (loading && !overview) {
     return <div className="loading-state">Loading admin workspace...</div>;
   }
@@ -191,8 +263,12 @@ export default function Home() {
             <p className="eyebrow">Workspace</p>
             <h1>{navItems.find((item) => item[1] === activeView)?.[0]}</h1>
           </div>
-          <button className="primary-button" type="button" onClick={() => setShowLeadForm(true)}>
-            Add lead
+          <button
+            className="primary-button"
+            type="button"
+            onClick={() => activeView === "sell" ? openOrder() : setShowLeadForm(true)}
+          >
+            {activeView === "sell" ? "Create order" : "Add lead"}
           </button>
         </header>
 
@@ -210,6 +286,7 @@ export default function Home() {
               <article className="stat-card"><span>Hot leads</span><strong>{counts.hotLeads ?? 0}</strong></article>
               <article className="stat-card"><span>Proposals</span><strong>{counts.proposals ?? 0}</strong></article>
               <article className="stat-card"><span>Activities</span><strong>{counts.activities ?? 0}</strong></article>
+              <article className="stat-card"><span>Product orders</span><strong>{overview?.orders.length ?? 0}</strong></article>
             </section>
             <section className="panel">
               <div className="panel-header">
@@ -252,6 +329,72 @@ export default function Home() {
               </table>
             </div>
           </section>
+        )}
+
+        {activeView === "sell" && (
+          <>
+            <section className="product-section">
+              <div className="section-heading">
+                <div><p className="eyebrow">Catalog</p><h2>Solar products</h2></div>
+                <span className="count-badge">{overview?.products.length ?? 0} products</span>
+              </div>
+              <div className="product-grid">
+                {overview?.products.map((product) => (
+                  <article className="product-card" key={product.id}>
+                    <div className="product-card-top">
+                      <span>{product.category}</span>
+                      <small>{product.sku}</small>
+                    </div>
+                    <h3>{product.name}</h3>
+                    <p>{product.description}</p>
+                    <div className="product-card-footer">
+                      <div>
+                        <strong>{formatMoney(product.price)}</strong>
+                        <small>{product.stock} in stock / {product.unit}</small>
+                      </div>
+                      <button
+                        className="secondary-button"
+                        type="button"
+                        disabled={!product.active || product.stock === 0}
+                        onClick={() => openOrder(product.id)}
+                      >
+                        {product.stock === 0 ? "Out of stock" : "Order"}
+                      </button>
+                    </div>
+                  </article>
+                ))}
+                {!overview?.products.length && (
+                  <div className="empty-state panel">No products in the catalog.</div>
+                )}
+              </div>
+            </section>
+
+            <section className="panel">
+              <div className="panel-header">
+                <div><p className="eyebrow">Sales</p><h2>Product orders</h2></div>
+                <span className="count-badge">{overview?.orders.length ?? 0} orders</span>
+              </div>
+              <div className="table-wrap">
+                <table>
+                  <thead><tr><th>Order</th><th>Customer</th><th>Product</th><th>Quantity</th><th>Total</th><th>Status</th><th>Created</th></tr></thead>
+                  <tbody>
+                    {overview?.orders.map((order) => (
+                      <tr key={order.id}>
+                        <td className="strong-cell">{order.orderNumber}</td>
+                        <td><div className="contact-cell"><span>{order.customerName}</span><small>{order.customerEmail}</small></div></td>
+                        <td>{order.product.name}</td>
+                        <td>{order.quantity}</td>
+                        <td>{formatMoney(order.totalAmount)}</td>
+                        <td><span className="status-neutral">{order.status}</span></td>
+                        <td>{formatDate(order.createdAt)}</td>
+                      </tr>
+                    ))}
+                    {!overview?.orders.length && <tr><td colSpan={7} className="empty-cell">No product orders yet.</td></tr>}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          </>
         )}
 
         {activeView === "activities" && (
@@ -308,6 +451,73 @@ export default function Home() {
           </section>
         </div>
       )}
+
+      {showOrderForm && (
+        <div className="modal-backdrop" role="presentation" onMouseDown={() => setShowOrderForm(false)}>
+          <section className="lead-modal" role="dialog" aria-modal="true" aria-labelledby="order-title" onMouseDown={(event) => event.stopPropagation()}>
+            <div className="panel-header">
+              <div><p className="eyebrow">New sale</p><h2 id="order-title">Create product order</h2></div>
+              <button className="icon-button" type="button" onClick={() => setShowOrderForm(false)} aria-label="Close">×</button>
+            </div>
+            <form className="lead-form" onSubmit={createOrder}>
+              <div className="form-grid">
+                <label className="span-two">Product
+                  <select
+                    name="productId"
+                    value={orderData.productId}
+                    onChange={(event) => setOrderData((current) => ({ ...current, productId: event.target.value }))}
+                    required
+                  >
+                    <option value="">Select product</option>
+                    {overview?.products.filter((product) => product.active && product.stock > 0).map((product) => (
+                      <option key={product.id} value={product.id}>
+                        {product.name} - {formatMoney(product.price)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>Quantity
+                  <input
+                    type="number"
+                    min="1"
+                    name="quantity"
+                    value={orderData.quantity}
+                    onChange={(event) => setOrderData((current) => ({ ...current, quantity: event.target.value }))}
+                    required
+                  />
+                </label>
+                <label>Customer name
+                  <input name="customerName" value={orderData.customerName} onChange={(event) => setOrderData((current) => ({ ...current, customerName: event.target.value }))} required />
+                </label>
+                <label>Email
+                  <input type="email" name="customerEmail" value={orderData.customerEmail} onChange={(event) => setOrderData((current) => ({ ...current, customerEmail: event.target.value }))} required />
+                </label>
+                <label>Phone
+                  <input name="customerPhone" value={orderData.customerPhone} onChange={(event) => setOrderData((current) => ({ ...current, customerPhone: event.target.value }))} required />
+                </label>
+                <label className="span-two">Shipping address
+                  <input name="shippingAddress" value={orderData.shippingAddress} onChange={(event) => setOrderData((current) => ({ ...current, shippingAddress: event.target.value }))} required />
+                </label>
+                <label>State
+                  <select name="state" value={orderData.state} onChange={(event) => setOrderData((current) => ({ ...current, state: event.target.value }))} required>
+                    <option value="">Select state</option><option>CA</option><option>TX</option><option>FL</option><option>NY</option>
+                  </select>
+                </label>
+                <label>ZIP code
+                  <input name="zipCode" value={orderData.zipCode} onChange={(event) => setOrderData((current) => ({ ...current, zipCode: event.target.value }))} required />
+                </label>
+                <label className="span-two">Order notes
+                  <textarea name="notes" rows={3} value={orderData.notes} onChange={(event) => setOrderData((current) => ({ ...current, notes: event.target.value }))} />
+                </label>
+              </div>
+              <div className="form-actions">
+                <button className="secondary-button" type="button" onClick={() => setShowOrderForm(false)}>Cancel</button>
+                <button className="primary-button" type="submit" disabled={saving}>{saving ? "Creating..." : "Create order"}</button>
+              </div>
+            </form>
+          </section>
+        </div>
+      )}
     </div>
   );
 }
@@ -338,6 +548,7 @@ function LeadTable({ leads }: { leads: Lead[] }) {
 
 function DataTables({ overview }: { overview: Overview | null }) {
   const tables = [
+    ["Products", overview?.products ?? [], ["name", "sku", "category", "price", "stock", "active"]],
     ["Utilities", overview?.utilities ?? [], ["name", "state", "zipCode", "baseRatePerKwh", "netMeteringAvailable"]],
     ["Territories", overview?.territories ?? [], ["name", "state", "zipCodes", "salesRepId"]],
     ["Financing", overview?.financing ?? [], ["lenderName", "programName", "state", "interestRate", "loanTermYears"]],
@@ -353,7 +564,7 @@ function DataTables({ overview }: { overview: Overview | null }) {
           <div className="table-wrap">
             <table>
               <thead><tr>{columns.map((column) => <th key={column}>{column.replace(/([A-Z])/g, " $1")}</th>)}</tr></thead>
-              <tbody>{rows.map((row, index) => <tr key={String(row.id ?? index)}>{columns.map((column) => <td key={column}>{String(row[column] ?? "-")}</td>)}</tr>)}</tbody>
+              <tbody>{rows.map((row, index) => <tr key={String((row as Record<string, unknown>).id ?? index)}>{columns.map((column) => <td key={column}>{String((row as Record<string, unknown>)[column] ?? "-")}</td>)}</tr>)}</tbody>
             </table>
           </div>
         </section>

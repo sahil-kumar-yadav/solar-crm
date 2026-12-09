@@ -132,6 +132,42 @@ model RegionalWeatherData {
   @@unique([zipCode, state])
 }
 
+model Product {
+  id          String        @id @default(cuid())
+  name        String
+  sku         String        @unique
+  category    String
+  description String
+  price       Float
+  stock       Int           @default(0)
+  unit        String        @default("unit")
+  active      Boolean       @default(true)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  orders      ProductOrder[]
+}
+
+model ProductOrder {
+  id              String   @id @default(cuid())
+  orderNumber     String   @unique
+  productId       String
+  product         Product  @relation(fields: [productId], references: [id])
+  quantity        Int
+  unitPrice       Float
+  totalAmount     Float
+  customerName    String
+  customerEmail   String
+  customerPhone   String
+  shippingAddress String
+  state           String
+  zipCode         String
+  status          String   @default("pending")
+  notes           String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
 // ========== CORE CRM MODELS ==========
 
 // Lead - Primary entity for sales pipeline

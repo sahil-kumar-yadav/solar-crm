@@ -20,6 +20,8 @@ export async function GET() {
       financing,
       incentives,
       ahjs,
+      products,
+      orders,
     ] = await Promise.all([
       prisma.lead.count(),
       prisma.lead.count({ where: { score: "hot" } }),
@@ -45,6 +47,12 @@ export async function GET() {
       prisma.financingProgram.findMany({ orderBy: { lenderName: "asc" } }),
       prisma.incentive.findMany({ orderBy: { name: "asc" } }),
       prisma.aHJ.findMany({ orderBy: { countyName: "asc" } }),
+      prisma.product.findMany({ orderBy: { name: "asc" } }),
+      prisma.productOrder.findMany({
+        include: { product: true },
+        orderBy: { createdAt: "desc" },
+        take: 50,
+      }),
     ]);
 
     return NextResponse.json({
@@ -90,6 +98,29 @@ export async function GET() {
       financing,
       incentives,
       ahjs,
+      products,
+      orders: orders.map((order) => ({
+        id: order.id,
+        orderNumber: order.orderNumber,
+        quantity: order.quantity,
+        unitPrice: order.unitPrice,
+        totalAmount: order.totalAmount,
+        customerName: order.customerName,
+        customerEmail: order.customerEmail,
+        customerPhone: order.customerPhone,
+        shippingAddress: order.shippingAddress,
+        state: order.state,
+        zipCode: order.zipCode,
+        status: order.status,
+        notes: order.notes,
+        createdAt: order.createdAt,
+        product: {
+          id: order.product.id,
+          name: order.product.name,
+          sku: order.product.sku,
+          category: order.product.category,
+        },
+      })),
     });
   } catch (error) {
     console.error("Admin overview error:", error);
